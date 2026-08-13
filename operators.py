@@ -24,6 +24,26 @@ def extend_archive(pop_t, archive):
             seen.add(tuple(ind.chromosome))
     return archive
 
+def get_nondominated(F):
+    
+    N = len(F) # number of solutions in front 
+    is_nondominated = np.ones(N, dtype=bool) # indicator for each solution in F if nondominated
+    
+    for i in range(N):
+        if not is_nondominated[i]:
+            continue
+        
+        for j in range(N):
+            if i == j:
+                continue
+            
+            if np.all(F[j] <= F[i]) and np.any(F[j]< F[i]):
+                is_nondominated[i] = False
+                break
+            
+    return F[is_nondominated]
+    
+    
 
 # =============================================================================
 # Dominance-Related Functions
@@ -187,13 +207,17 @@ def uniform_crossover(parent1, parent2, crossover_prob, rng):
     return Individual(offspring1), Individual(offspring2)
         
 
-def mutation(individual):
+def mutation(individual, rng, single = False):
     '''
     Performs bit-wise mutation: each bit is independently flipped
     with probability p_m. 
     '''
     chromosome = individual.copy()
-    chromosome = 1 - chromosome
+    if single:
+        k = rng.integers(1, len(chromosome))
+        chromosome[k] = 1 - chromosome[k]
+    else:
+        chromosome = 1 - chromosome
     
 
 # =============================================================================
@@ -366,7 +390,7 @@ def evolutionary_selection2(population, crossover_prob, mutation_prob, N_return,
             for o in range(2):
                 r2 = rng.uniform(0,1)
                 if r2 < mutation_prob:
-                    mutation(offspring[o])
+                    mutation(offspring[o], rng, single=True)
             
             for o in offspring:
                 chrom = tuple(o.copy())
@@ -376,8 +400,8 @@ def evolutionary_selection2(population, crossover_prob, mutation_prob, N_return,
                         selected.append(chrom)
         
         else:
-            mutation(p1)
-            mutation(p2)
+            mutation(offspring[o], rng, single=False)
+            mutation(offspring[o], rng, single=False)
             for o in [p1, p2]:
                 chrom = tuple(o.copy())
                 if chrom not in seen and len(selected) < N_return:
@@ -433,203 +457,263 @@ def original_local_search(population, ls_param, feat_scores, N_return, rng):
     return pop                        
         
 
-# Add: If a feature has a high score, we want the likelihood of including that feature to be high
+# # Add: If a feature has a high score, we want the likelihood of including that feature to be high
+# def add_local_search(population, feat_scores, N_return, rng):
+#     '''
+#     Add Local Search: for each solution, probabilistically turns features ON.
+#     Features with high score relative to the individual's current active features
+#     are more likely to be included.
+#     p(add feature f) = feat_scores[f] / sum(active feature scores)
+#     Generates N_return unique valid candidates.
+#     '''
+#     # for the selection: use exploration_param = 0 to remove rank-based selection,
+#     ## and use tournament_param =1 to preserve selection size. 
+#     # safeguard if population size is smaller than the intended return amount
+#     # if len(population) < N_return:
+#     #     sol_to_explore = special_tournament_select(population, 1, 0, len(population), rng) 
+#     # else:
+#     #     sol_to_explore = special_tournament_select(population, 1, 0, N_return, rng) 
+    
+    
+    
+#     # random select 
+#     n_select = len(population) if len(population) <= N_return else N_return
+#     inds = rng.choice(population.population, size = n_select)
+    
+#     selected = []
+#     seen = set()
+#     #inds = sol_to_explore.population
+    
+#     for ind in inds:
+#         c_new = ind.chromosome.copy()
+        
+#         total_score = c_new @ feat_scores
+#         p = feat_scores / total_score
+        
+#         rands = rng.random(len(c_new))
+#         c_new = np.where(rands < p, 1, c_new)
+    
+    
+#         chrom = tuple(c_new)
+#         if chrom not in seen and c_new.sum() > 0:
+#             seen.add(chrom)
+#             selected.append(c_new)
+        
+#         if len(selected) >= N_return:
+#             break
+    
+#     pop = Population()
+#     pop.population = [Individual(np.array(c)) for c in selected]
+#     return pop
+
 def add_local_search(population, feat_scores, N_return, rng):
-    '''
-    Add Local Search: for each solution, probabilistically turns features ON.
-    Features with high score relative to the individual's current active features
-    are more likely to be included.
-    p(add feature f) = feat_scores[f] / sum(active feature scores)
-    Generates N_return unique valid candidates.
-    '''
-    # for the selection: use exploration_param = 0 to remove rank-based selection,
-    ## and use tournament_param =1 to preserve selection size. 
-    # safeguard if population size is smaller than the intended return amount
-    # if len(population) < N_return:
-    #     sol_to_explore = special_tournament_select(population, 1, 0, len(population), rng) 
-    # else:
-    #     sol_to_explore = special_tournament_select(population, 1, 0, N_return, rng) 
-    
-    
-    
-    # random select 
-    n_select = len(population) if len(population) <= N_return else N_return
-    inds = rng.choice(population.population, size = n_select)
-    
+
+    n_select = min(len(population), N_return)
+    inds = rng.choice(population.population, size=n_select, replace=False)
+
     selected = []
     seen = set()
-    #inds = sol_to_explore.population
-    
-    for ind in inds:
-        c_new = ind.chromosome.copy()
-        
-        total_score = c_new @ feat_scores
-        p = feat_scores / total_score
-        
-        rands = rng.random(len(c_new))
-        c_new = np.where(rands < p, 1, c_new)
-    
-    
-        chrom = tuple(c_new)
-        if chrom not in seen and c_new.sum() > 0:
-            seen.add(chrom)
-            selected.append(c_new)
-        
-        if len(selected) >= N_return:
-            break
-    
-    pop = Population()
-    pop.population = [Individual(np.array(c)) for c in selected]
-    return pop
-
-
-# Remove: If a feature has a low score, we want the likelihood of including that feature to be low
-def remove_local_search(population, feat_scores, N_return, rng):
-    '''
-    Remove Local Search: for each solution, probabilistically turns features OFF.
-    Features with low score relative to the individual's active feature scores
-    are more likely to be removed.
-    p(remove feature f) = 1 - feat_scores[f] / sum(active feature scores)
-    Equivalently: remove if rand > feat_scores[f] / total_score
-    Generates N_return unique valid candidates.
-    '''
-    # for the selection: use exploration_param = 0 to remove rank-based selection,
-    ## and use tournament_param =1 to preserve selection size. 
-    # safeguard if population size is smaller than the intended return amount
-    # if len(population) < N_return:
-    #     sol_to_explore = special_tournament_select(population, 1, 0, len(population), rng) 
-    # else:
-    #     sol_to_explore = special_tournament_select(population, 1, 0, N_return, rng) 
-    
-    
-    
-    # random select 
-    n_select = len(population) if len(population) <= N_return else N_return
-    inds = rng.choice(population.population, size = n_select)
-    
-    selected = []
-    seen = set()
-    #inds = sol_to_explore.population
-    
-    for ind in inds:
-        c_new = ind.chromosome.copy()
-        
-        total_score = c_new @ feat_scores
-        p = feat_scores / total_score
-        
-        rands = rng.random(len(c_new))
-        c_new = np.where(rands > p, 0, c_new)
-    
-    
-        chrom = tuple(c_new)
-        if chrom not in seen and c_new.sum() > 0:
-            seen.add(chrom)
-            selected.append(c_new)
-        
-        if len(selected) >= N_return:
-            break
-    
-    pop = Population()
-    pop.population = [Individual(np.array(c)) for c in selected]
-    return pop
-
-
-# Merge: take pairs of ND solutions and merge the solution (feat = 1 if either solution includes it)
-def merge_local_search(population, N_return, rng):
-    '''
-    Merge Local Search: randomly picks pairs of non-dominated solutions and
-    merges them via OR (feature included if present in either solution).
-    Generates N_return unique valid candidates.
-    '''
-
-    # for the selection: use exploration_param = 0 to remove rank-based selection,
-    ## and use tournament_param =1 to preserve selection size. 
-    # safeguard if population size is smaller than the intended return amount
-    # if len(population) < N_return:
-    #     sol_to_explore = special_tournament_select(population, 1, 0, len(population), rng) 
-    # else:
-    #     sol_to_explore = special_tournament_select(population, 1, 0, N_return, rng) 
-    
-    
-    
-    # random select 
-    n_select = len(population) if len(population) <= N_return else N_return
-    inds = rng.choice(population.population, size = n_select)
-    
-    selected = []
-    seen = set()
-    #inds = sol_to_explore.population
-
-    
-    for i in range(len(inds)):
-        for j in range(i+1, len(inds)):
-            c_new = np.maximum(inds[i].chromosome.copy(), inds[j].chromosome.copy())
-            
-            chrom = tuple(c_new)
-            if chrom not in seen and c_new.sum() > 0: 
-                seen.add(tuple(c_new))
-                selected.append(c_new)
-        if len(selected) >= N_return:
-            break
-    selected = selected[:N_return]
-    pop = Population()
-    pop.population = [Individual(np.array(c)) for c in selected]
-    return pop
-
-# Add/Remove: high feature importance likely to be added 
-# low feat importance likely to be removed
-def add_remove_local_search(population, feat_scores, N_return, rng):
-    '''
-    Add-Remove Local Search: combines add and remove in a single pass.
-    For each feature:
-        - if currently 0 and rand < p: turn ON  (add high-importance feature)
-        - if currently 1 and rand > p: turn OFF (remove low-importance feature)
-    where p = feat_scores[f] / sum(active feature scores).
-    Generates N_return unique valid candidates.
-    '''
-
-    # for the selection: use exploration_param = 0 to remove rank-based selection,
-    ## and use tournament_param =1 to preserve selection size. 
-    # safeguard if population size is smaller than the intended return amount
-    # if len(population) < N_return:
-    #     sol_to_explore = special_tournament_select(population, 1, 0, len(population), rng) 
-    # else:
-    #     sol_to_explore = special_tournament_select(population, 1, 0, N_return, rng) 
-    
-    
-    
-    # random select 
-    n_select = len(population) if len(population) <= N_return else N_return
-    inds = rng.choice(population.population, size = n_select)
-    
-    selected = []
-    seen = set()
-    #inds = sol_to_explore.population
 
     for ind in inds:
         c_new = ind.chromosome.copy()
+    
         total_score = c_new @ feat_scores
         if total_score == 0:
             continue
-        
-        p = feat_scores / total_score
-        rands = rng.random(len(c_new))
-
-        add_mask = (c_new == 0) & (rands < p)
-        remove_mask = (c_new == 1) & (rands > p)
-        c_new[add_mask] = 1
-        c_new[remove_mask] = 0
-
+    
+        for f in range(len(c_new)):
+            if c_new[f] == 0:                       # only consider absent features
+                p = feat_scores[f] / total_score
+                if rng.random() < p:
+                    c_new[f] = 1
+    
         chrom = tuple(c_new)
         if chrom not in seen and c_new.sum() > 0:
             seen.add(chrom)
             selected.append(c_new)
+    
         if len(selected) >= N_return:
             break
-    
+
     pop = Population()
-    pop.population = [Individual(np.array(c)) for c in selected]
+    pop.population = [Individual(c) for c in selected]
     return pop
+
+# # Remove: If a feature has a low score, we want the likelihood of including that feature to be low
+# def remove_local_search(population, feat_scores, N_return, rng):
+#     '''
+#     Remove Local Search: for each solution, probabilistically turns features OFF.
+#     Features with low score relative to the individual's active feature scores
+#     are more likely to be removed.
+#     p(remove feature f) = 1 - feat_scores[f] / sum(active feature scores)
+#     Equivalently: remove if rand > feat_scores[f] / total_score
+#     Generates N_return unique valid candidates.
+#     '''
+
+#     # random select 
+#     n_select = len(population) if len(population) <= N_return else N_return
+#     inds = rng.choice(population.population, size = n_select)
+    
+#     selected = []
+#     seen = set()
+#     #inds = sol_to_explore.population
+    
+#     for ind in inds:
+#         c_new = ind.chromosome.copy()
+        
+#         total_score = c_new @ feat_scores
+#         p = feat_scores / total_score
+        
+#         rands = rng.random(len(c_new))
+#         c_new = np.where(rands > p, 0, c_new)
+    
+    
+#         chrom = tuple(c_new)
+#         if chrom not in seen and c_new.sum() > 0:
+#             seen.add(chrom)
+#             selected.append(c_new)
+        
+#         if len(selected) >= N_return:
+#             break
+    
+#     pop = Population()
+#     pop.population = [Individual(np.array(c)) for c in selected]
+#     return pop
+
+def remove_local_search(population, feat_scores, N_return, rng):
+
+    n_select = min(len(population), N_return)
+    inds = rng.choice(population.population, size=n_select, replace=False)
+
+    selected = []
+    seen = set()
+
+    for ind in inds:
+        c_new = ind.chromosome.copy()
+    
+        total_score = c_new @ feat_scores
+        if total_score == 0:
+            continue
+    
+        for f in range(len(c_new)):
+            if c_new[f] == 1:                       # only consider selected features
+                p = feat_scores[f] / total_score
+                if rng.random() > p:
+                    c_new[f] = 0
+    
+        if c_new.sum() == 0:
+            continue
+    
+        chrom = tuple(c_new)
+        if chrom not in seen:
+            seen.add(chrom)
+            selected.append(c_new)
+    
+        if len(selected) >= N_return:
+            break
+
+    pop = Population()
+    pop.population = [Individual(c) for c in selected]
+    return pop
+
+# Merge: take pairs of ND solutions and merge the solution (feat = 1 if either solution includes it) 
+def merge_local_search(population, N_return, rng): 
+    ''' Merge Local Search: randomly picks pairs of non-dominated solutions 
+    and merges them via OR (feature included if present in either solution). 
+    Generates N_return unique valid candidates. ''' 
+    # random select 
+    n_select = len(population) if len(population) <= N_return else N_return 
+    inds = rng.choice(population.population, size = n_select, replace=False) 
+    selected = [] 
+    seen = set() 
+    #inds = sol_to_explore.population 
+    for i in range(len(inds)): 
+        for j in range(i+1, len(inds)): 
+            c_new = np.maximum(inds[i].chromosome.copy(), inds[j].chromosome.copy()) 
+            chrom = tuple(c_new) 
+            if chrom not in seen and c_new.sum() > 0: 
+                seen.add(tuple(c_new)) 
+                selected.append(c_new) 
+            if len(selected) >= N_return: 
+                break 
+    selected = selected[:N_return] 
+    pop = Population() 
+    pop.population = [Individual(np.array(c)) for c in selected] 
+    return pop
+
+
+# Add/Remove: high feature importance likely to be added 
+# low feat importance likely to be removed 
+# def add_remove_local_search(population, feat_scores, N_return, rng): 
+#     ''' Add-Remove Local Search: combines add and remove in a single pass. 
+#     For each feature: - if currently 0 and rand < p: turn ON 
+#     (add high-importance feature) - if currently 1 and rand > p: turn OFF 
+#     (remove low-importance feature) where p = feat_scores[f] / sum(active 
+#     feature scores). Generates N_return unique valid candidates. '''
+#     # random select 
+#     n_select = len(population) if len(population) <= N_return else N_return 
+#     inds = rng.choice(population.population, size = n_select)
+#     selected = [] 
+#     seen = set() 
+#     #inds = sol_to_explore.population 
+#     for ind in inds: 
+#         c_new = ind.chromosome.copy() 
+#         total_score = c_new @ feat_scores 
+#         if total_score == 0: 
+#             continue 
+#         p = feat_scores / total_score 
+#         rands = rng.random(len(c_new)) 
+#         add_mask = (c_new == 0) & (rands < p) 
+#         remove_mask = (c_new == 1) & (rands > p) 
+#         c_new[add_mask] = 1 
+#         c_new[remove_mask] = 0 
+#         chrom = tuple(c_new) 
+#         if chrom not in seen and c_new.sum() > 0: 
+#             seen.add(chrom) 
+#             selected.append(c_new) 
             
+#         if len(selected) >= N_return: 
+#             break 
+#     pop = Population() 
+#     pop.population = [Individual(np.array(c)) for c in selected] 
+#     return pop
+
+def add_remove_local_search(population, feat_scores, N_return, rng):
+
+    n_select = min(len(population), N_return)
+    inds = rng.choice(population.population, size=n_select, replace=False)
+
+    selected = []
+    seen = set()
+
+    for ind in inds:
+        c_new = ind.chromosome.copy()
     
+        total_score = c_new @ feat_scores
+        if total_score == 0:
+            continue
     
+        for f in range(len(c_new)):
+            p = feat_scores[f] / total_score
+    
+            if c_new[f] == 0:
+                if rng.random() < p:
+                    c_new[f] = 1
+            else:
+                if rng.random() > p:
+                    c_new[f] = 0
+    
+        if c_new.sum() == 0:
+            continue
+    
+        chrom = tuple(c_new)
+        if chrom not in seen:
+            seen.add(chrom)
+            selected.append(c_new)
+    
+        if len(selected) >= N_return:
+            break
+
+    pop = Population()
+    pop.population = [Individual(c) for c in selected]
+    return pop

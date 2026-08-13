@@ -10,7 +10,8 @@ import time
 import numpy as np
 import pandas as pd
 from pymoo.indicators.hv import HV
-from operators import fast_non_dominated_sort
+from pymoo.indicators.igd_plus import IGDPlus
+import operators 
 
 def compute_spacing(F):
     ''' 
@@ -22,7 +23,7 @@ def compute_spacing(F):
     np.fill_diagonal(dist_matrix, np.inf)
     d = np.min(dist_matrix, axis=1)
     
-    return (np.sum((d - np.mean(d)) ** 2) / (len(F) - 1))
+    return np.sqrt(np.sum((d - np.mean(d)) ** 2) / (len(F) - 1))
 
 
      
@@ -50,30 +51,51 @@ def compute_pareto_extremes(data, evaluator):
     return extreme_1, extreme_2   
 
 
-def compute_spread(F, extreme_1, extreme_2):
-    '''
-    Computes the spread metric as defined in Deb et al (2002). 
-    '''
-    
-    F_sorted = F[np.argsort(F[:,0])] # sort by first obj
-    consecutive_dists = np.linalg.norm(np.diff(F_sorted, axis=0), axis=1)
-    d_mean = consecutive_dists.mean()
-    
-    d_f = np.linalg.norm(F_sorted[0] - extreme_1)
-    d_l = np.linalg.norm(F_sorted[-1] - extreme_2)
+def compute_spread(F, left_extreme, right_extreme):
 
-    num = d_f + d_l + np.sum(np.abs(consecutive_dists - d_mean))
-    den = d_f + d_l + (len(consecutive_dists) * d_mean)
+    if len(F) < 2:
+        return 1.0
+
+    # sort by number of features
+    F = F[np.argsort(F[:,1])]
+
+    d = np.linalg.norm(
+        np.diff(F, axis=0),
+        axis=1
+    )
+
+    d_bar = d.mean()
+
+    d_f = np.linalg.norm(F[0] - left_extreme)
+
+    d_l = np.linalg.norm(F[-1] - right_extreme)
+
+    return (
+        d_f + d_l + np.sum(np.abs(d-d_bar))) / (d_f + d_l + len(d)*d_bar)
+
+
+def compute_igdplus(resultsDF):
+    results = resultsDF.copy()
+    results["igd_plus"] = np.nan
     
-    return num / den
+    for (dataset, model), group in results.groupby(["dataset", "model"]):
+        all_F = np.vstack(results["F"].values)
+        all_F = np.unique(all_F, axis = 0)
+        ref_front = operators.get_nondominated(all_F)
+        ind = IGDPlus(ref_front)
+        
+        for idx in group.index:
+            F = results.loc[idx, "F"]
+            results.loc[idx, "igd_plus"] = ind(F)
     
-    
-def run_metrics(seeds, data, evaluator,ref_point, 
+    return results
+            
+
+
+def run_metrics(seeds, data, evaluator,ref_point,
                       extreme_1, extreme_2, algorithm, params):
     results = []
     for seed in seeds:
-        seed_idx = np.where(seeds==seed)[0][0]+1
-        print(f"    Seed {seed_idx}/{len(seeds)}") 
         start = time.time()
         nd_front, _, _ = algorithm(
                             data, 
@@ -94,10 +116,11 @@ def run_metrics(seeds, data, evaluator,ref_point,
         "spacing":     compute_spacing(F),
         "pf_size":     len(F),
         "time":        end,
-        "f1_max":        -F[best_idx, 0],
-        "f2_max":        F[best_idx, 1],
-        "f1_min":        -F[worst_idx, 0],
-        "f2_min":        F[worst_idx, 1]
+        "f1_max":     -F[best_idx,  0],
+        "f2_max":      F[best_idx,  1],
+        "f1_min":     -F[worst_idx, 0],
+        "f2_min":      F[worst_idx, 1],
+        "F":           F
         })
     return pd.DataFrame(results)
 

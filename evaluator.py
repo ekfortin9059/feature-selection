@@ -9,6 +9,7 @@ import numpy as np
 from sklearn.base import clone
 from sklearn.pipeline import Pipeline
 from sklearn.feature_selection import SelectFromModel
+from sklearn.metrics import r2_score
 
 # =============================================================================
 # Model Evaluation class
@@ -79,4 +80,12 @@ class ModelEvaluator:
             return np.abs(coef).mean(axis=0) if coef.ndim > 1 else np.abs(coef)
         
         return np.ones(data.n)
+    
+    def reference_point(self, data):
+
+        if self.scoring_func is r2_score:
+            return np.array([1.1, data.n])
+
+        else:
+            return np.array([0.0, data.n])
             

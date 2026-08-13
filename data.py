@@ -13,8 +13,8 @@ class Data:
     def __init__(self, _id):
         if _id == 'energy':
             df = pd.read_csv("large-scale+wave+energy+farm/WEC_Perth_49.csv")
-            X = df.drop('Total_Power', axis = 1) 
-            X = df.drop(columns=df.filter(regex=r'^Power\d+').columns)
+            X = df.drop(["Total_Power", "qW"], axis = 1) 
+            X = X.drop(columns=df.filter(regex=r'^Power\d+').columns)
             y = df['Total_Power']
         else:   
             data_obj = fetch_ucirepo(id=_id)

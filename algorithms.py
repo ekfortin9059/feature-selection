@@ -297,15 +297,19 @@ from pymoo.algorithms.moo.nsga2 import NSGA2
 from pymoo.algorithms.moo.moead import MOEAD
 from pymoo.algorithms.moo.sms import SMSEMOA
 from pymoo.algorithms.moo.nsde import NSDE
+from pymoo.algorithms.moo.age2 import AGEMOEA2
+from pymoo.algorithms.moo.nsga3 import NSGA3
+from pymoo.algorithms.moo.unsga3 import UNSGA3
+from pymoo.algorithms.moo.mopso_cd import MOPSO_CD
 from pymoo.algorithms.moo.dnsga2 import DNSGA2
 from pymoo.algorithms.moo.kgb import KGB
 from pymoo.algorithms.moo.spea2 import SPEA2
 from pymoo.algorithms.moo.gde3 import GDE3
-from pymoo.operators.crossover.ux import UniformCrossover
+from pymoo.operators.crossover.pntx import SinglePointCrossover
 from pymoo.operators.mutation.bitflip import BitflipMutation
 from pymoo.operators.sampling.rnd import BinaryRandomSampling
 
-
+from pymoo.core.variable import Binary
 
 #from pymoo.algorithms.moo.age2 import AGEMOEA2
 
@@ -314,11 +318,11 @@ from pymoo.operators.sampling.rnd import BinaryRandomSampling
 class FeatureSelectionProblem(ElementwiseProblem):
     def __init__(self, data, evaluator):
         super().__init__(
-            n_var=data.n,
-            n_obj=2,
-            xl=0,
-            xu=1,
-            vtype=bool
+            vars={
+                f"x{i}": Binary()
+                for i in range(data.n)
+            },
+            n_obj=2
         )
         self.data = data
         self.evaluator = evaluator
@@ -327,7 +331,7 @@ class FeatureSelectionProblem(ElementwiseProblem):
         X_bool = X.astype(bool)
         # if no features are selected, make sure obj values are always dominated
         if not X_bool.any():
-            out['F'] = np.array([1.1, 0])  
+            out["F"] = np.array([np.inf, self.data.n])
             return
         score = self.evaluator.score(self.data, X_bool)
         out['F'] = np.array([-score, X_bool.sum()])
@@ -337,14 +341,13 @@ def make_pymoo_runner(alg_factory):
     from individual import Individual
  
     def run(data, evaluator, params, seed=None, plot=False):
-        pymoo_seed = np.random.RandomState(seed) if seed is not None else None
         
         problem = FeatureSelectionProblem(data, evaluator)
         algorithm = alg_factory(params, seed)
         res = minimize(
             problem, algorithm,
             termination=('n_gen', params['generations']),
-            seed=pymoo_seed, verbose=False
+            seed=seed, verbose=False
         )
         nd = type('Population', (), {'population': [], 'fitness': None})()
         inds = []
@@ -362,7 +365,7 @@ def make_nsga2(params, seed):
     return NSGA2(
         pop_size=int(params['population_size']),
         sampling=BinaryRandomSampling(),
-        crossover=UniformCrossover(prob=params['crossover_prob']),
+        crossover=SinglePointCrossover(prob=params['crossover_prob']),
         mutation=BitflipMutation(prob=params['mutation_prob']),
         eliminate_duplicates=True
     )
@@ -371,7 +374,7 @@ def make_spea2(params, seed):
     return SPEA2(
         pop_size=int(params['population_size']),
         sampling=BinaryRandomSampling(),
-        crossover=UniformCrossover(prob=params['crossover_prob']),
+        crossover=SinglePointCrossover(prob=params['crossover_prob']),
         mutation=BitflipMutation(prob=params['mutation_prob']),
         eliminate_duplicates=True
     )
@@ -380,60 +383,54 @@ def make_smsemoa(params, seed):
     return SMSEMOA(
         pop_size=int(params['population_size']),
         sampling=BinaryRandomSampling(),
-        crossover=UniformCrossover(prob=params['crossover_prob']),
+        crossover=SinglePointCrossover(prob=params['crossover_prob']),
         mutation=BitflipMutation(prob=params['mutation_prob']),
         eliminate_duplicates=True
     )
 
 def make_moead(params, seed):
+
+    ref_dirs = get_reference_directions( "uniform", 2, n_partitions=int(params["population_size"]) - 1)
+
     return MOEAD(
-        get_reference_directions("uniform", 2, n_partitions=params["population_size"]),
-        pop_size=int(params['population_size']),
+        ref_dirs=ref_dirs,
         sampling=BinaryRandomSampling(),
-        crossover=UniformCrossover(prob=params['crossover_prob']),
-        mutation=BitflipMutation(prob=params['mutation_prob']),
-        eliminate_duplicates=True
+        crossover=SinglePointCrossover(prob=params["crossover_prob"]),
+        mutation=BitflipMutation(prob=params["mutation_prob"])
     )
 
-def make_nsde(params, seed):
-    return NSDE(
-        pop_size=int(params['population_size']),
-        sampling=BinaryRandomSampling(),
-        crossover=UniformCrossover(prob=params['crossover_prob']),
-        mutation=BitflipMutation(prob=params['mutation_prob']),
-        eliminate_duplicates=True
-    )
 
 def make_kgb(params, seed):
-    return KGB(
-        pop_size=int(params['population_size']),
-        sampling=BinaryRandomSampling(),
-        crossover=UniformCrossover(prob=params['crossover_prob']),
-        mutation=BitflipMutation(prob=params['mutation_prob']),
-        eliminate_duplicates=True
-    )
+    return KGB()
 
 def make_dnsga2(params, seed):
     return DNSGA2(
         pop_size=int(params['population_size']),
         sampling=BinaryRandomSampling(),
-        crossover=UniformCrossover(prob=params['crossover_prob']),
+        crossover=SinglePointCrossover(prob=params['crossover_prob']),
         mutation=BitflipMutation(prob=params['mutation_prob']),
-        eliminate_duplicates=True
     )
 def make_gde3(params, seed):
     return GDE3(
         pop_size=int(params['population_size']),
-        sampling=BinaryRandomSampling(),
-        crossover=UniformCrossover(prob=params['crossover_prob']),
-        mutation=BitflipMutation(prob=params['mutation_prob']),
-        eliminate_duplicates=True
-    )
-
-# def make_agemoea2(params, seed):
-#     return AGEMOEA2(
-#         pop_size=params['population_size'],
-#         eliminate_duplicates=True
-#     )
+        variant="DE/rand/1/bin", CR=params['crossover_prob'])
 
 
+def make_mopsocd(params, seed):
+    return MOPSO_CD(
+    pop_size=int(params['population_size']),           
+    archive_size=100,      
+)
+
+
+def make_agemoea2(params, seed):
+    return AGEMOEA2(pop_size=params['population_size'])
+
+
+def make_unsga3(params, seed):
+    ref_dirs = get_reference_directions( "uniform", 2, n_partitions=int(params["population_size"]) - 1)
+
+    return UNSGA3(ref_dirs, pop_size=params['population_size'])
+
+
+    

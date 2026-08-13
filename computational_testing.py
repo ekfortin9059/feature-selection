@@ -21,7 +21,7 @@ from data import Data
 from parameters import *
 from evaluator import ModelEvaluator
 import metrics
-
+import time
 import os
 import pickle
 from joblib import Parallel, delayed
@@ -31,13 +31,11 @@ def run_single_task(task_tuple, data, evaluator,
     
     dataset_name, model_name, alg_name, alg_function, seed, task = task_tuple
     
-    output_file = f"checkpoints/run_{dataset_name}_{model_name}_{alg_name}_{seed}.pkl"
+    output_file = f"checkpoints_pymoo/run_{dataset_name}_{model_name}_{alg_name}_{seed}.pkl"
     if os.path.exists(output_file):
         return None
     
-    try:
-        np.random.seed(seed)
-                
+    try:                
         metrics_df = metrics.run_metrics(
             np.array([seed]), data, evaluator,
             ref_point, extreme_1, extreme_2,
@@ -58,23 +56,29 @@ def run_single_task(task_tuple, data, evaluator,
         return None
 
 
+
 if __name__ == '__main__':
     
-    os.makedirs('checkpoints', exist_ok=True)
+    os.makedirs('checkpoints_pymoo', exist_ok=True)
     
     #configurations
     seeds = np.random.choice(10000, size = 20, replace = False)
     datasets = pd.read_excel('datasets.xlsx')
 
-    algorithms = {"replica": replica_FNSGA, 
-                  "my": my_FNSGA,
-                  'nsga2': make_pymoo_runner(make_nsga2),
+# "replica": replica_FNSGA, 
+#               "my": my_FNSGA,
+    algorithms = {'nsga2': make_pymoo_runner(make_nsga2),
                   'spea2': make_pymoo_runner(make_spea2),
-                  'moead': make_pymoo_runner(make_moead),
                   'smsemoa':  make_pymoo_runner(make_smsemoa),
+                  'moead': make_pymoo_runner(make_moead),
+                  'kgb':  make_pymoo_runner(make_kgb),
                   'dnsga2':  make_pymoo_runner(make_dnsga2),
-                  'nsde':  make_pymoo_runner(make_nsde)
-}
+                  'gde3':  make_pymoo_runner(make_gde3),
+                  'mopsocd':  make_pymoo_runner(make_mopsocd),
+                  'agemoea2': make_pymoo_runner(make_agemoea2),
+                  'unsga3':  make_pymoo_runner(make_unsga3)
+                  }
+
 
 
     evaluators = {
@@ -111,12 +115,18 @@ if __name__ == '__main__':
         #save previous evaluations of loading data and calculating extreme/ref points
         if dataset_id not in dataset_cache:
             print(f"Importing dataset {dataset_name}")
+            start_time = time.time()
             data = Data(dataset_id)
             cached_evaluations = {}
             
             for model_name, evaluator in task_evaluators.items():
                 ext_1, ext_2 = metrics.compute_pareto_extremes(data, evaluator)
-                ref_pt = np.array([0.0, data.n])  # worst solution for the form [-score, n_feat]
+                worst_score = max(ext_1[0], ext_2[0])
+
+                ref_pt = np.array([
+                    worst_score,
+                    data.n
+                ])
                 
                 cached_evaluations[model_name] = {
                     "evaluator": evaluator,
@@ -133,11 +143,12 @@ if __name__ == '__main__':
                         all_tasks.append((dataset_name, model_name, alg_name, alg_function, seed, task, dataset_id, param_dict))
     
     print("Completed data loading")
+    print("{time.time() - start_time} Elapsed")
                    
     tasks_to_run = []
     for task_info in all_tasks:
         dataset_name, model_name, alg_name, _, seed, _, _, _ = task_info         
-        chk_path = f"checkpoints/run_{dataset_name}_{model_name}_{alg_name}_{seed}.pkl"
+        chk_path = f"checkpoints_pymoo/run_{dataset_name}_{model_name}_{alg_name}_{seed}.pkl"
         if not os.path.exists(chk_path):
             tasks_to_run.append(task_info)
     
@@ -162,17 +173,22 @@ if __name__ == '__main__':
     else:
         print("\nAll tasks completed")
     
+    
     compiled_results = []
     
     for task_info in all_tasks:
-        dataset_name, model_name, alg_name, _, seed, _, _ = task_info
-        chk_path = f"checkpoints/run_{dataset_name}_{model_name}_{alg_name}_{seed}.pkl"
+        dataset_name, model_name, alg_name, _, seed, _, _, _ = task_info         
+        chk_path = f"checkpoints_pymoo/run_{dataset_name}_{model_name}_{alg_name}_{seed}.pkl"
         if os.path.exists(chk_path):
             with open(chk_path, 'rb') as f:
                 compiled_results.append(pickle.load(f))
         
     if compiled_results:
         results_df = pd.concat(compiled_results, ignore_index=True)
-        results_df.to_csv('results_final.csv', index=False)
-    
+        
+        results_updated = metrics.compute_igdplus(results_df)
+
+        with open("results.pkl", 'wb') as f:
+            pickle.dump(results_updated, f)
             
+        results_updated.to_csv('results_final.csv', index=False)
