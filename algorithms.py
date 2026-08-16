@@ -14,6 +14,7 @@ Sections
 # =============================================================================
 import numpy as np 
 import matplotlib.pyplot as plt
+from pymoo.indicators.hv import HV
 
 from population import Population
 import operators
@@ -22,7 +23,7 @@ import operators
 # 1. Improved FNSGA
 # =============================================================================
 
-def my_FNSGA(data, model_evaluator, params, seed=None, plot=False):
+def my_FNSGA(data, model_evaluator, params, seed):
     '''
     Improvement of the Feature Nondominated Sorting Genetic Algorithm from 
     Murarik & Searle (2025). 
@@ -62,12 +63,6 @@ def my_FNSGA(data, model_evaluator, params, seed=None, plot=False):
     # local search geometric heating rate
     growth_rate = (ls_end / ls_start) ** (1 / (T - 1)) if T > 1 else 1.0
     
-    # history for plotting iterations
-    last_fig = None
-    last_ax = None
-    if plot: 
-        history = []
-    
     for t in range(T):
         # get normalised feature scores of nondominated solutions (for local search)
         A = pop_t.chromosomes
@@ -101,20 +96,7 @@ def my_FNSGA(data, model_evaluator, params, seed=None, plot=False):
         ls_pop = Population()
         ls_pop.population = [*add.population, *remove.population, *addremove.population, *merge.population] 
         ls_pop.evaluate(data, model_evaluator)
-            
-        if plot:
-            def _get_fitness(pop):
-                f = [ind.fitness for ind in pop.population]
-                return np.array(f) 
-            history.append({
-                'iteration': t + 1,
-                'evo': _get_fitness(evo_pop),
-                'add': _get_fitness(add),
-                'remove': _get_fitness(remove),
-                'addremove': _get_fitness(addremove),
-                'merge': _get_fitness(merge),
-            })
-
+        
         # next generation
         offspring = Population()
         offspring.population = [*evo_pop.population,*ls_pop.population]        
@@ -128,41 +110,14 @@ def my_FNSGA(data, model_evaluator, params, seed=None, plot=False):
     fronts = operators.fast_non_dominated_sort(pop_t)
     final_nd = Population()
     final_nd.population = fronts[0]
-    
-    if plot:
-        for h in history:
-            fig, ax = plt.subplots(figsize=(7, 5))
-            for key, label, color, marker in [
-                ('evo', 'New solutions: Evolutionary Select', 'red',  'o'),
-                ('add', 'New solutions: Local Search: Add',   'orange',   '*'),
-                ('remove', 'New solutions: Local Search: Remove',   'green',   '^'),
-                ('merge', 'New solutions: Local Search: Merge',   'blue',   's'),
-                ('addremove', 'New solutions: Local Search: Add-Remove',   'purple', 'd')
 
-            ]:
-                d = h[key]
-                if len(d) == 0:
-                    continue
-                ax.scatter(d[:, 1], -d[:, 0], label=label, alpha=0.6,
-                           color=color, marker=marker, s=30)
-            ax.set_xlabel('Number of Features')
-            ax.set_ylabel('R²')
-            ax.set_title(f'My FNSGA\nIteration {h["iteration"]} | Seed {seed}')
-            ax.legend(loc='lower right', fontsize=8)
-            plt.tight_layout()
-            if h["iteration"] == T:
-                last_fig = fig
-                last_ax = ax
-            else:
-                plt.show()
-
-    return final_nd, last_fig, last_ax
+    return final_nd
 
 # =============================================================================
 # 2. Replica of FNSGA 
 # =============================================================================
 
-def replica_FNSGA(data, model_evaluator, params, seed=None, plot=False):
+def replica_FNSGA(data, model_evaluator, params, seed):
     '''
     Faithful replication of the Feature Nondominated Sorting Algorithm as found 
     in Algorithm 1 of the paper by Muarik & Searle (2025). 
@@ -185,7 +140,6 @@ def replica_FNSGA(data, model_evaluator, params, seed=None, plot=False):
     L = int(params["L"])
     k = int(params["k"])
     
-    
     # get feature importances based on model evaluation (using selectfrommodel as in paper)
     s0 = model_evaluator.feature_importances_sfm(data)
     
@@ -201,10 +155,6 @@ def replica_FNSGA(data, model_evaluator, params, seed=None, plot=False):
     # get prop of individuals coming from each operator
     N_l = round(N * ls_param)
     N_e = N - N_l
-
-    last_fig = None
-    last_ax = None
-    history = [] if plot else None
 
     for t in range(T):
         # extract individuals and scores from archive
@@ -245,47 +195,13 @@ def replica_FNSGA(data, model_evaluator, params, seed=None, plot=False):
         archive = operators.extend_archive(offspring, archive)
         pop_t = offspring
                 
-        if plot:
-            def _get_fitness(pop):
-                f = [ind.fitness for ind in pop.population if ind.fitness is not None]
-                return np.array(f) if f else np.empty((0, 2))
-            history.append({
-                'iteration': t + 1,
-                'evo': _get_fitness(evo_pop),
-                'ls': _get_fitness(ls_pop)
-            })
         
     # get nondominated set to return 
     fronts = operators.fast_non_dominated_sort(archive)
     final_nd = Population()
     final_nd.population = fronts[0]
 
-    if plot:
-        for h in history:
-            fig, ax = plt.subplots(figsize=(7, 5))
-            for key, label, color, marker in [
-                ('evo', 'New solutions: Evolutionary Select', 'red',  'o'),
-                ('ls', 'New solutions: Local Search',        'green',   '*'),
-
-            ]:
-                d = h[key]
-                if len(d) == 0:
-                    continue
-                ax.scatter(d[:, 1], -d[:, 0], label=label, alpha=0.6,
-                           color=color, marker=marker, s=30)
-            ax.set_xlabel('Number of Features')
-            ax.set_ylabel('R²')
-            ax.set_title(f'FNSGA replica\nIteration {h["iteration"]} | Seed {seed}')
-            ax.legend(loc='lower right', fontsize=8)
-            plt.tight_layout()
-            if h["iteration"] == T:
-                last_fig = fig
-                last_ax = ax
-            else:
-                plt.show()
-
-    # return final ND set and final iteration plot
-    return final_nd, last_fig, last_ax
+    return final_nd
 
 # ===========================================================================
 # 3. Pymoo algorithm setup
@@ -340,9 +256,9 @@ class FeatureSelectionProblem(ElementwiseProblem):
 def make_pymoo_runner(alg_factory):
     from individual import Individual
  
-    def run(data, evaluator, params, seed=None, plot=False):
+    def run(data, model_evaluator, params, seed):
         
-        problem = FeatureSelectionProblem(data, evaluator)
+        problem = FeatureSelectionProblem(data, model_evaluator)
         algorithm = alg_factory(params, seed)
         res = minimize(
             problem, algorithm,
@@ -357,7 +273,7 @@ def make_pymoo_runner(alg_factory):
             inds.append(ind)
         nd.population = inds
         nd.fitness = res.F
-        return nd, None, None
+        return nd 
  
     return run
 
@@ -401,7 +317,9 @@ def make_moead(params, seed):
 
 
 def make_kgb(params, seed):
-    return KGB()
+    return KGB(sampling=BinaryRandomSampling(),
+    crossover=SinglePointCrossover(prob=params["crossover_prob"]),
+    mutation=BitflipMutation(prob=params["mutation_prob"]))
 
 def make_dnsga2(params, seed):
     return DNSGA2(
@@ -413,24 +331,32 @@ def make_dnsga2(params, seed):
 def make_gde3(params, seed):
     return GDE3(
         pop_size=int(params['population_size']),
-        variant="DE/rand/1/bin", CR=params['crossover_prob'])
+        variant="DE/rand/1/bin", CR=params['crossover_prob'],sampling=BinaryRandomSampling(),
+        crossover=SinglePointCrossover(prob=params["crossover_prob"]),
+        mutation=BitflipMutation(prob=params["mutation_prob"]))
 
 
 def make_mopsocd(params, seed):
     return MOPSO_CD(
     pop_size=int(params['population_size']),           
-    archive_size=100,      
+    archive_size=100,sampling=BinaryRandomSampling(),
+    crossover=SinglePointCrossover(prob=params["crossover_prob"]),
+    mutation=BitflipMutation(prob=params["mutation_prob"])
 )
 
 
 def make_agemoea2(params, seed):
-    return AGEMOEA2(pop_size=params['population_size'])
+    return AGEMOEA2(pop_size=params['population_size'],sampling=BinaryRandomSampling(),
+    crossover=SinglePointCrossover(prob=params["crossover_prob"]),
+    mutation=BitflipMutation(prob=params["mutation_prob"]))
 
 
 def make_unsga3(params, seed):
     ref_dirs = get_reference_directions( "uniform", 2, n_partitions=int(params["population_size"]) - 1)
 
-    return UNSGA3(ref_dirs, pop_size=params['population_size'])
+    return UNSGA3(ref_dirs, pop_size=params['population_size'],sampling=BinaryRandomSampling(),
+    crossover=SinglePointCrossover(prob=params["crossover_prob"]),
+    mutation=BitflipMutation(prob=params["mutation_prob"]))
 
 
     

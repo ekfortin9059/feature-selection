@@ -5,8 +5,6 @@ Created on Fri Jun  5 14:43:40 2026
 
 @author: erinfortin
 """
-import operators
-
 
 from individual import Individual
 import numpy as np
@@ -18,9 +16,11 @@ class Population:
     def __len__(self):
         return len(self.population)
     
+    @property
     def fitness(self):
         return np.vstack([ind.fitness for ind in self.population])        
     
+    @property
     def chromosomes(self):
         return np.vstack([ind.chromosome for ind in self.population])
         
@@ -60,7 +60,8 @@ class Population:
         removing duplicates (supplementing with random individuals if needed), 
         then selecting the best N individuals by rank and crowding distance. 
         '''
-            
+        import operators
+
         combined = self.population + offspring.population
         
         # use dictionary keys to check for duplicates while keeping class properties of individuals 

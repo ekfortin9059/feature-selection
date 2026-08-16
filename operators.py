@@ -6,8 +6,8 @@ Created on Fri Jun  5 15:00:51 2026
 @author: erinfortin
 """
 import numpy as np 
-from population import Population
 from individual import Individual
+from population import Population
 
 # =============================================================================
 # Helper Functions
@@ -342,7 +342,7 @@ def evolutionary_selection(population, crossover_prob, mutation_prob,
             c = C.population[rng.choice(len(C))]
             mutant = c.chromosome.copy()
             if r < crossover_prob + mutation_prob:
-                mutation(mutant)
+                mutation(mutant, rng, single=True)
             
             chrom = tuple(mutant)
             if chrom not in seen and len(selected) < N_return:
@@ -400,9 +400,8 @@ def evolutionary_selection2(population, crossover_prob, mutation_prob, N_return,
                         selected.append(chrom)
         
         else:
-            mutation(offspring[o], rng, single=False)
-            mutation(offspring[o], rng, single=False)
             for o in [p1, p2]:
+                mutation(o, rng, single=False)
                 chrom = tuple(o.copy())
                 if chrom not in seen and len(selected) < N_return:
                     if np.sum(o) > 0:        

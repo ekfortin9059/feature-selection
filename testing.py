@@ -38,13 +38,13 @@ import metrics
 # seed and data
 
 seed = 1234
-test_data = Data(63)
+test_data = Data(52)
 
 # model evaluator (linear regression)
-evaluator = ModelEvaluator(LinearRegression(), r2_score)
+# evaluator = ModelEvaluator(LinearRegression(), r2_score)
 
 # modelevaluator (logistic regression)
-# evaluator = ModelEvaluator(Pipeline([('scaler', StandardScaler()),('model', LogisticRegression(max_iter=1000))]),accuracy_score)
+evaluator = ModelEvaluator(Pipeline([('scaler', StandardScaler()),('model', LogisticRegression(max_iter=1000))]),accuracy_score)
 
 ext_1, ext_2 = metrics.compute_pareto_extremes(test_data, evaluator)
 worst_score = max(ext_1[0], ext_2[0])
@@ -53,7 +53,39 @@ ref_pt = np.array([
     worst_score,
     test_data.n
 ])
+params = get_algorithm_params("my", "LogReg")
 
+nsga, _,_,_ = make_pymoo_runner(make_nsga2)(test_data, evaluator, params, ref_pt, seed=None, plot=True)
+
+
+fitness_NSGA = np.array([ind.fitness for ind in nsga.population])
+
+spea2, _,_,_ = make_pymoo_runner(make_spea2)(test_data, evaluator, params, ref_pt, seed=None, plot=True)
+fitness_spea2 = np.array([ind.fitness for ind in spea2.population])
+
+
+
+result, _, _, history = my_FNSGA(test_data, evaluator, params, ref_pt, seed=None, plot=True)
+fitness = np.array([ind.fitness for ind in result.population])
+
+fig, ax = plt.subplots(figsize=(7, 5))
+
+ax.scatter(fitness[:, 1], -fitness[:, 0],facecolors="blue",
+    edgecolors="blue", label = "Nondominated Set (PF)")
+ax.legend(loc='lower right', fontsize=8)
+
+ax.scatter(fitness_spea2[:, 1], -fitness_spea2[:, 0],facecolors="none",
+    edgecolors="green", label = "Nondominated Set (PF)")
+ax.legend(loc='lower right', fontsize=8)
+
+
+# ax.scatter(fitness_NSGA[:, 1], -fitness_NSGA[:, 0],facecolors="none",
+#     edgecolors="red", label = "Nondominated Set (PF)")
+ax.legend(loc='lower right', fontsize=8)
+ax.set_title(f'comparison')
+ax.set_xlabel('Number of Features')
+ax.set_ylabel('Score')
+plt.show()
 #%% ===========================================================================
 # 1. Single Run of My FNSGA (gives plot of pareto front)
 # =============================================================================
@@ -64,7 +96,7 @@ ref_pt = np.array([
 # ext_1, ext_2 = metrics.compute_pareto_extremes(test_data, evaluator)
 params = get_algorithm_params("my", "LogReg")
 start = time.time()
-result, fig, ax = my_FNSGA(test_data, evaluator, params, seed=seed, plot=False)
+result, fig, ax, history = my_FNSGA(test_data, evaluator, params, ref_pt, seed=seed, plot=False)
 print("Single-Run Results: My FNSGA")
 print(f"Seed: {seed}")
 print(f"Runtime: {time.time() - start:.1f}s")
@@ -87,6 +119,8 @@ ax.set_title(f'My FNSGA\nFinal Iteration and Pareto Front | Seed {seed}')
 ax.set_xlabel('Number of Features')
 ax.set_ylabel('Score')
 plt.show()
+
+
 
 #%%
 

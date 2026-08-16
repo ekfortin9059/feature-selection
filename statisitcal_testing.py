@@ -68,25 +68,18 @@ def run_statistics(results, metric, baseline="my"):
                 # wilcoxon test 
                 stat_w, p_w = wilcoxon(pivot[baseline],pivot[alg])
                 
+                
                 baseline_med = pivot[baseline].median()
                 alg_med = pivot[alg].median()
-
-                maximize = {
-                    "hypervolume": True,
-                    "pf_size": True,
-                    "spread": False,
-                    "spacing": False,
-                    "time": False,
-                }
-                                
+                
+                maximize = { "hypervolume": True, "pf_size": True, "spread": False, "spacing": False, "time": False, "igd_plus":False}
+                
                 if maximize[metric]:
                     winner = baseline if baseline_med > alg_med else alg
                     median_diff = baseline_med - alg_med
                 else:
                     winner = baseline if baseline_med < alg_med else alg
-                    median_diff = alg_med - baseline_med   # positive means baseline is better
-                
-
+                    median_diff = alg_med - baseline_med   
                 comparisons.append((alg, stat_w, winner, median_diff))
                 pvals.append(p_w)
 
@@ -98,28 +91,26 @@ def run_statistics(results, metric, baseline="my"):
                 method="holm"
             )
 
-            for (alg, stat_w, winner,median_diff), raw_p, corr_p, sig in zip(comparisons, pvals, p_corr, reject):
-
-                stats.append({
-                    "dataset": dataset,
-                    "model": model,
-                    "metric": metric,
-                    "test": "Wilcoxon",
-                    "algorithm": alg,
-                    "statistic": stat_w,
-                    "pvalue": raw_p,
-                    "corrected_p": corr_p,
-                    "significant": sig,
-                    "winner": winner,
-                    "median_diff": median_diff
-                })
+            for (alg, stat_w, winner, median_diff), raw_p, corr_p, sig in zip(comparisons, pvals, p_corr, reject): 
+                stats.append({"dataset": dataset, 
+                              "model": model, 
+                              "metric": metric, 
+                              "test": "Wilcoxon", 
+                              "algorithm": alg, 
+                              "statistic": stat_w, 
+                              "pvalue": raw_p, 
+                              "corrected_p": corr_p, 
+                              "significant": sig, 
+                              "winner": winner,
+                              "median_diff": median_diff })
 
     return pd.DataFrame(stats)
 
 
-metrics = ["hypervolume","spread","spacing","time","pf_size"]
+metrics = ["hypervolume","spread","spacing","time","pf_size", "igd_plus"]
 
 results = pd.read_csv("results_final.csv")
+
 summary_rows = []
 
 for metric in metrics:
@@ -160,6 +151,7 @@ summary_df = pd.concat(summary_rows, ignore_index=True)
 
 summary_df.to_csv("statistics/summary.csv", index=False)
 
+
 summary_table = (
     summary_df
     .set_index(["algorithm", "metric"])[
@@ -169,9 +161,11 @@ summary_table = (
 )
 summary_table = summary_table.swaplevel(0, 1, axis=1)
 summary_table = summary_table.sort_index(axis=1, level=0)
+
 summary_table = summary_table.rename(columns={
-    "baseline_wins": "Wins",
-    "opponent_wins": "Losses",
-    "ns": "NoSigDiff"
+    "baseline_wins": "W",
+    "opponent_wins": "L",
+    "ns": "NS"
 }, level=1)
-summary_table.to_csv("statistics/summary_table.csv")
+
+summary_table.to_csv("statistics/table.csv")

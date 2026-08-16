@@ -17,6 +17,10 @@ def compute_spacing(F):
     ''' 
     Computes the Efficient Set Spacing of a given front as in Schott (1995).
     '''
+    
+    if len(F) < 2:
+        return np.nan
+    
     d = np.empty(len(F))
     
     dist_matrix = np.sum(np.abs(F[:, np.newaxis, :] - F[np.newaxis, :, :]), axis=-1)
@@ -97,12 +101,7 @@ def run_metrics(seeds, data, evaluator,ref_point,
     results = []
     for seed in seeds:
         start = time.time()
-        nd_front, _, _ = algorithm(
-                            data, 
-                            evaluator, 
-                            params, 
-                            seed=seed, 
-                            plot=False)
+        nd_front, _, _ , history = algorithm(data, evaluator, params, seed)
         
         end = time.time() - start
         F = np.array([ind.fitness for ind in nd_front.population])
@@ -120,8 +119,7 @@ def run_metrics(seeds, data, evaluator,ref_point,
         "f2_max":      F[best_idx,  1],
         "f1_min":     -F[worst_idx, 0],
         "f2_min":      F[worst_idx, 1],
-        "F":           F
-        })
+        "F":           F        })
     return pd.DataFrame(results)
 
 

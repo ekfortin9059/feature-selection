@@ -6,3 +6,5 @@ plots/
 *.pkl
 *.csv
 *.zip
+checkpoints/
+large-scale+wave+energy+farm/
