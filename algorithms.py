@@ -24,17 +24,6 @@ import operators
 # =============================================================================
 
 def my_FNSGA(data, model_evaluator, params, seed):
-    '''
-    Improvement of the Feature Nondominated Sorting Genetic Algorithm from 
-    Murarik & Searle (2025). 
-    
-    Takes as inputs: data, a ML model and scoring metric, algorithm parameters,
-    a seed for reproducibility, and plotting option. 
-    plot = True provides iteration-level plots demonstrating where solutions 
-    come from (Evo Select or a Local Search)
-    
-    Returns the pareto front after T generations 
-    '''
     rng = np.random.default_rng(seed)
     
     # Extract parameters
@@ -51,11 +40,10 @@ def my_FNSGA(data, model_evaluator, params, seed):
     # feature importances from ML model
     feat_importances = model_evaluator.feature_importances(data)
     
-    # generate initial population (including rank and crowding distance)
+    # generate initial population (and find rank and crowding distance)
     pop_t = Population()
     pop_t.initialise(data.n, N, feat_importances, seeding_prop, ones_prop ,rng)
     pop_t.evaluate(data, model_evaluator)
-    
     fronts = operators.fast_non_dominated_sort(pop_t)
     for front in fronts:
         operators.crowding_distance(front)
@@ -63,14 +51,19 @@ def my_FNSGA(data, model_evaluator, params, seed):
     # local search geometric heating rate
     growth_rate = (ls_end / ls_start) ** (1 / (T - 1)) if T > 1 else 1.0
     
+    #### initialise feature scores for summation-based methods
+        
     for t in range(T):
-        # get normalised feature scores of nondominated solutions (for local search)
-        A = pop_t.chromosomes
-        model_scores = pop_t.fitness[:, 0]
+        ##############################
+        ###### FEATURE SCORING #######
+        ##############################
+        A = pop_t.chromosomes # N x n 
+        model_scores = pop_t.fitness[:, 0] # N x 1
+        
         denom = A.sum(axis=0)
         denom[denom == 0] = 1
-        feat_scores = (A.T @ -model_scores) / denom
-        
+        feature_scores = (A.T @ -model_scores) 
+          
         # extract non-dominated set from population
         nd_set = Population()
         nd_set.population = [ind for ind in pop_t.population if ind.rank == 1]
@@ -88,9 +81,9 @@ def my_FNSGA(data, model_evaluator, params, seed):
             
         LS_return = min(len(nd_set), N_local // 4)
 
-        add = operators.add_local_search(nd_set, feat_scores, LS_return, rng)
-        remove = operators.remove_local_search(nd_set, feat_scores, LS_return, rng)
-        addremove = operators.add_remove_local_search(nd_set, feat_scores, LS_return, rng)
+        add = operators.add_local_search(nd_set, feature_scores/denom, LS_return, rng)
+        remove = operators.remove_local_search(nd_set, feature_scores/denom, LS_return, rng)
+        addremove = operators.add_remove_local_search(nd_set, feature_scores/denom, LS_return, rng)
         merge = operators.merge_local_search(nd_set, round(N_local - LS_return*3), rng)
 
         ls_pop = Population()

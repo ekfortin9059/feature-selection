@@ -20,6 +20,7 @@ from sklearn.preprocessing import StandardScaler
 from data import Data
 from parameters import *
 from evaluator import ModelEvaluator
+from hfmoea_alg import run_hfmoea
 import metrics
 import time
 import os
@@ -68,20 +69,33 @@ if __name__ == '__main__':
     
     os.makedirs('checkpoints', exist_ok=True)
     
-    #configurations
-    seeds = np.random.choice(10000, size = 20, replace = False)
-    datasets = pd.read_excel('datasets.xlsx')
+    seed_file = 'checkpoints/seeds.npy'
+    if os.path.exists(seed_file):
+        seeds = np.load(seed_file)
+    else:
+        found = {int(f[:-4].rsplit('_', 1)[1]) for f in os.listdir('checkpoints')
+                 if f.startswith('run_') and f.endswith('.pkl')}
+        if len(found) == 20:
+            seeds = np.array(sorted(found))
+        else:
+            if found:
+                print(f"WARNING: found {len(found)} distinct seeds in checkpoints "
+                      f"(expected 20); drawing new seeds.")
+            seeds = np.random.choice(10000, size = 20, replace = False)
+        np.save(seed_file, seeds)
+    datasets = pd.read_excel('datasets.xlsx')  
                     
 
     algorithms = {"my": my_FNSGA,
-                  "replica": replica_FNSGA, 
+                  'hfmoea':  run_hfmoea ,
                   'nsga2': make_pymoo_runner(make_nsga2),
                   'spea2': make_pymoo_runner(make_spea2),
                   'smsemoa':  make_pymoo_runner(make_smsemoa),
                   'moead': make_pymoo_runner(make_moead),
                   'dnsga2':  make_pymoo_runner(make_dnsga2),
                   'agemoea2': make_pymoo_runner(make_agemoea2),
-                  'unsga3':  make_pymoo_runner(make_unsga3)}
+                  'unsga3':  make_pymoo_runner(make_unsga3)
+                  }
 
     evaluators = {
         'regression':{
@@ -99,7 +113,7 @@ if __name__ == '__main__':
                       ('model', SVC(kernel='rbf'))]), 
                 accuracy_score),
             
-            'DT': ModelEvaluator(DecisionTreeClassifier(max_depth=5), accuracy_score)
+            'DT': ModelEvaluator(DecisionTreeClassifier(max_depth=5, random_state=0), accuracy_score)
         }
     }
 
@@ -123,8 +137,6 @@ if __name__ == '__main__':
             
             for model_name, evaluator in task_evaluators.items():
                 ext_1, ext_2 = metrics.compute_pareto_extremes(data, evaluator)
-                worst_score = max(ext_1[0], ext_2[0])
-
                 ref_pt = np.array([0.0,data.n])
                 
                 cached_evaluations[model_name] = {
@@ -156,7 +168,7 @@ if __name__ == '__main__':
 
     if len(tasks_to_run) > 0:
         print("\nStarting parallel experiment runs")
-        Parallel(n_jobs = 6, verbose = 10)(
+        Parallel(n_jobs = -2, verbose = 10)(
             delayed(run_single_task)(
                 task_tuple=(dataset_name, model_name, alg_name, alg_function, seed, task),
                 data=dataset_cache[dataset_id]["data"],

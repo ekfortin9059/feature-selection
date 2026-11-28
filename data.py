@@ -16,6 +16,17 @@ class Data:
             X = df.drop(["Total_Power", "qW"], axis = 1) 
             X = X.drop(columns=df.filter(regex=r'^Power\d+').columns)
             y = df['Total_Power']
+        elif _id == 'madelon':
+            X = pd.read_csv("madelon/MADELON/madelon_train.data", sep=r"\s+",header=None)
+            y = pd.read_csv("madelon/MADELON/madelon_train.labels", sep=r"\s+",header=None)
+        elif _id == 'sonar':
+            df = pd.read_csv("uci/Sonar.csv")
+            X = df.drop(["target"], axis = 1) 
+            y = df['target']
+        elif _id == "cancer":
+            df = pd.read_csv("uci/BreastCancer.csv")
+            X = df.drop(["target", "f1"], axis = 1) 
+            y = df['target']
         else:   
             data_obj = fetch_ucirepo(id=_id)
             X = data_obj.data.features.dropna(axis=1)

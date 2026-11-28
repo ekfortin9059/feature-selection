@@ -78,20 +78,41 @@ def compute_spread(F, left_extreme, right_extreme):
         d_f + d_l + np.sum(np.abs(d-d_bar))) / (d_f + d_l + len(d)*d_bar)
 
 
+
 def compute_igdplus(resultsDF):
     results = resultsDF.copy()
     results["igd_plus"] = np.nan
-    
+
     for (dataset, model), group in results.groupby(["dataset", "model"]):
-        all_F = np.vstack(results["F"].values)
-        all_F = np.unique(all_F, axis = 0)
+        all_F = np.vstack(group["F"].values)
+        all_F = np.unique(all_F, axis=0)
+
         ref_front = operators.get_nondominated(all_F)
-        ind = IGDPlus(ref_front)
-        
+
+        ind = IGDPlus(ref_front, zero_to_one=True)
+
+        print(f"\n{dataset} | {model}")
+        print(f"Combined Pareto-front solutions: {len(ref_front)}")
+
+        # Count solutions contributed by each algorithm
+        for algorithm, alg_group in group.groupby("algorithm"):
+            F = np.vstack(alg_group["F"].values)
+            F = np.unique(F, axis=0)
+
+            matches = []
+
+            for r in ref_front:
+                if np.any(np.all(np.isclose(F, r), axis=1)):
+                    matches.append(r)
+
+            print(f"  {algorithm}: {len(matches)}")
+            
+
+        # Calculate IGD+
         for idx in group.index:
             F = results.loc[idx, "F"]
             results.loc[idx, "igd_plus"] = ind(F)
-    
+
     return results
             
 
@@ -101,7 +122,7 @@ def run_metrics(seeds, data, evaluator,ref_point,
     results = []
     for seed in seeds:
         start = time.time()
-        nd_front, _, _ , history = algorithm(data, evaluator, params, seed)
+        nd_front = algorithm(data, evaluator, params, seed)
         
         end = time.time() - start
         F = np.array([ind.fitness for ind in nd_front.population])
